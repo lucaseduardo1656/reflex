@@ -1,0 +1,62 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const envPath = path.resolve(process.cwd(), '.env');
+if (fs.existsSync(envPath)) process.loadEnvFile(envPath);
+
+const env = (k, d = '') => (process.env[k] ?? d).toString().trim();
+const int = (k, d) => {
+  const n = Number.parseInt(env(k), 10);
+  return Number.isFinite(n) ? n : d;
+};
+const list = (k) =>
+  env(k)
+    .split(',')
+    .map((s) => s.replace(/\D/g, ''))
+    .filter(Boolean);
+
+export const config = {
+  geminiKey: env('GEMINI_API_KEY'),
+  geminiModel: env('GEMINI_MODEL', 'gemini-flash-latest'),
+  geminiBaseUrl: env('GEMINI_BASE_URL'), // opcional: proxy/testes
+  botName: env('BOT_NAME', 'Instinct'),
+  timezone: env('TIMEZONE', 'America/Sao_Paulo'),
+
+  provider: env('WA_PROVIDER', 'baileys').toLowerCase(),
+  pairingNumber: env('PAIRING_NUMBER').replace(/\D/g, ''),
+
+  cloud: {
+    token: env('CLOUD_TOKEN'),
+    phoneNumberId: env('CLOUD_PHONE_NUMBER_ID'),
+    verifyToken: env('CLOUD_VERIFY_TOKEN'),
+    appSecret: env('CLOUD_APP_SECRET'),
+    apiVersion: env('CLOUD_API_VERSION', 'v23.0'),
+    port: int('PORT', 3000),
+  },
+
+  allowedNumbers: list('ALLOWED_NUMBERS'),
+  allowGroups: env('ALLOW_GROUPS', 'false') === 'true',
+  debounceMs: int('DEBOUNCE_MS', 4000),
+  historyLimit: int('HISTORY_LIMIT', 40),
+  historyKeep: int('HISTORY_KEEP', 16),
+
+  dataDir: path.resolve(process.cwd(), 'data'),
+  maxMediaBytes: 15 * 1024 * 1024,
+};
+
+fs.mkdirSync(config.dataDir, { recursive: true });
+
+export function assertConfig() {
+  const errors = [];
+  if (!config.geminiKey) errors.push('GEMINI_API_KEY não definido no .env');
+  if (!['baileys', 'cloud'].includes(config.provider)) errors.push('WA_PROVIDER deve ser "baileys" ou "cloud"');
+  if (config.provider === 'cloud') {
+    if (!config.cloud.token) errors.push('CLOUD_TOKEN não definido');
+    if (!config.cloud.phoneNumberId) errors.push('CLOUD_PHONE_NUMBER_ID não definido');
+    if (!config.cloud.verifyToken) errors.push('CLOUD_VERIFY_TOKEN não definido');
+  }
+  if (errors.length) {
+    console.error('\n❌ Configuração inválida:\n  - ' + errors.join('\n  - ') + '\n\nCopie .env.example para .env e preencha.\n');
+    process.exit(1);
+  }
+}

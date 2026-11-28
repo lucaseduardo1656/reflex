@@ -9,30 +9,46 @@ const ai = new GoogleGenAI({
 });
 
 const RETRYABLE = new Set([429, 500, 503, 504]);
+const statusOf = (err) => err?.status ?? err?.code;
+const isTimeout = (err) => err?.name === 'AbortError' || err?.name === 'TimeoutError' || /abort|timed? ?out/i.test(String(err?.message));
+// Falhas de rede (ex.: "fetch failed: other side closed") também valem nova tentativa.
+const isNetwork = (err) => err instanceof TypeError && /fetch failed/i.test(String(err?.message));
 
-/** generateContent com retry/backoff para limite de taxa e instabilidade. */
+/**
+ * generateContent com timeout, retry/backoff e modelos reserva.
+ * Se o modelo principal estiver sobrecarregado ou travar, cai para o próximo da lista
+ * em vez de deixar o usuário vendo "digitando..." por minutos.
+ */
 export async function generate({ contents, systemInstruction, tools, temperature = 0.8, model = config.geminiModel }) {
-  let attempt = 0;
-  for (;;) {
-    try {
-      return await ai.models.generateContent({
-        model,
-        contents,
-        config: {
-          systemInstruction,
-          temperature,
-          ...(tools ? { tools, toolConfig: { functionCallingConfig: { mode: 'AUTO' } } } : {}),
-        },
-      });
-    } catch (err) {
-      const status = err?.status ?? err?.code;
-      attempt += 1;
-      if (!RETRYABLE.has(status) || attempt >= 4) throw err;
-      const wait = 1500 * 2 ** (attempt - 1) + Math.random() * 500;
-      log.warn({ status, attempt, wait }, 'Gemini indisponível/limite, tentando de novo');
-      await sleep(wait);
+  const models = [model, ...config.geminiFallbackModels.filter((m) => m !== model)];
+  let lastErr;
+  for (const [i, current] of models.entries()) {
+    const isLast = i === models.length - 1;
+    const maxAttempts = isLast ? 3 : 2;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await ai.models.generateContent({
+          model: current,
+          contents,
+          config: {
+            systemInstruction,
+            temperature,
+            abortSignal: AbortSignal.timeout(config.geminiTimeoutMs),
+            ...(tools ? { tools, toolConfig: { functionCallingConfig: { mode: 'AUTO' } } } : {}),
+          },
+        });
+      } catch (err) {
+        lastErr = err;
+        const status = statusOf(err);
+        const retryable = RETRYABLE.has(status) || isTimeout(err) || isNetwork(err);
+        if (!retryable) throw err;
+        log.warn({ model: current, status, timeout: isTimeout(err), attempt }, 'Gemini indisponível/lento');
+        if (attempt < maxAttempts) await sleep(1000 * 2 ** (attempt - 1) + Math.random() * 500);
+      }
     }
+    if (!isLast) log.warn({ from: current, to: models[i + 1] }, 'trocando para modelo reserva');
   }
+  throw lastErr;
 }
 
 export const responseText = (res) =>

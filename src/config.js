@@ -19,6 +19,11 @@ export const config = {
   geminiKey: env('GEMINI_API_KEY'),
   geminiModel: env('GEMINI_MODEL', 'gemini-flash-latest'),
   geminiBaseUrl: env('GEMINI_BASE_URL'), // opcional: proxy/testes
+  // Modelos reserva, usados quando o principal está sobrecarregado (503) ou não responde a tempo.
+  geminiFallbackModels: env('GEMINI_FALLBACK_MODELS', 'gemini-flash-lite-latest')
+    .split(',').map((s) => s.trim()).filter(Boolean),
+  // Tempo máximo de cada chamada ao Gemini antes de desistir e tentar de novo (ms).
+  geminiTimeoutMs: Number(env('GEMINI_TIMEOUT_MS', '30000')),
   botName: env('BOT_NAME', 'Instinct'),
   timezone: env('TIMEZONE', 'America/Sao_Paulo'),
 

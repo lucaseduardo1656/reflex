@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import makeWASocket, {
   Browsers,
   DisconnectReason,
@@ -38,6 +39,13 @@ export function createBaileysProvider() {
   let pairingRequested = false;
   let onMessage = () => {};
 
+  // Se houver proxy HTTPS no ambiente (ex.: nuvem), o WebSocket passa por ele. No Termux normalmente não há.
+  const proxyUrl = process.env.HTTPS_PROXY || process.env.https_proxy;
+  const caFile = process.env.NODE_EXTRA_CA_CERTS;
+  const agent = proxyUrl
+    ? new HttpsProxyAgent(proxyUrl, caFile && fs.existsSync(caFile) ? { ca: fs.readFileSync(caFile) } : {})
+    : undefined;
+
   async function connect() {
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
     const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
@@ -46,6 +54,7 @@ export function createBaileysProvider() {
       version,
       auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, waLogger) },
       logger: waLogger,
+      agent,
       browser: Browsers.macOS('Chrome'),
       markOnlineOnConnect: false,
       syncFullHistory: false,

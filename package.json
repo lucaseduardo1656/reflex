@@ -4,15 +4,18 @@
   "description": "Assistente pessoal no WhatsApp com Gemini: debounce, várias mensagens, reações, memória, lembretes e PDFs.",
   "type": "module",
   "main": "src/index.js",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
-    "start": "node --disable-warning=ExperimentalWarning src/index.js",
+    "start": "NODE_USE_ENV_PROXY=1 node --disable-warning=ExperimentalWarning src/index.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch src/index.js",
     "check": "node --disable-warning=ExperimentalWarning scripts/selftest.js"
   },
   "dependencies": {
     "@google/genai": "^1.52.0",
     "@whiskeysockets/baileys": "7.0.0-rc14",
+    "https-proxy-agent": "^7.0.6",
     "pdfkit": "^0.17.2",
     "pino": "^9.6.0",
     "qrcode-terminal": "^0.12.0"

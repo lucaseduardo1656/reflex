@@ -9,6 +9,8 @@ Um agente de IA que conversa pelo WhatsApp de um jeito parecido com uma pessoa:
 - **Áudio** é transcrito pelo próprio Gemini. **Imagens, figurinhas e PDFs** vão direto para o modelo, que enxerga o conteúdo.
 - **Lembretes** agendados, que são enviados na hora marcada.
 - **Checklist em PDF**, gerado e enviado como documento.
+- **Internet:** pesquisa no Google e lê links que você mandar (via Gemini). A busca no Google exige a API do Gemini com cobrança ativada; a leitura de links funciona no plano gratuito.
+- **Responde em áudio:** grava notas de voz com o Gemini TTS (prefere áudio quando você manda áudio). Precisa do `ffmpeg`.
 - Dois conectores: **Baileys** (WhatsApp Web, ótimo para testar no Termux) e **Cloud API oficial da Meta**.
 
 Não precisa de Redis, Postgres nem Docker. Usa o SQLite embutido no Node (`node:sqlite`) e não tem dependência nativa, então roda direto no Termux.
@@ -19,7 +21,7 @@ Não precisa de Redis, Postgres nem Docker. Usa o SQLite embutido no Node (`node
 
 ```bash
 pkg update && pkg upgrade -y
-pkg install -y nodejs git        # precisa de Node 22.13 ou mais novo (confira com: node -v)
+pkg install -y nodejs git ffmpeg # Node 22.13+ (confira com: node -v); ffmpeg é para responder em áudio
 
 git clone https://github.com/lucaseduardo1656/Assist.git
 cd Assist

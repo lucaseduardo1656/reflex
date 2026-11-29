@@ -140,6 +140,17 @@ export function createCloudProvider() {
     res.writeHead(405).end();
   });
 
+  async function uploadMedia(buffer, fileName, mimetype) {
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', mimetype);
+    form.append('file', new Blob([buffer], { type: mimetype }), fileName);
+    const res = await fetch(`${graph}/${phoneNumberId}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+    const json = await res.json();
+    if (!res.ok || !json.id) throw new Error(`upload falhou: ${json?.error?.message || res.status}`);
+    return json.id;
+  }
+
   return {
     name: 'cloud',
     async start(handler) {
@@ -150,15 +161,14 @@ export function createCloudProvider() {
     isReady: () => true,
     sendText: (chatId, text) => sendMessage(chatId, { type: 'text', text: { body: text, preview_url: false } }),
     async sendDocument(chatId, buffer, fileName, mimetype, caption) {
-      const form = new FormData();
-      form.append('messaging_product', 'whatsapp');
-      form.append('type', mimetype);
-      form.append('file', new Blob([buffer], { type: mimetype }), fileName);
-      const res = await fetch(`${graph}/${phoneNumberId}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
-      const json = await res.json();
-      if (!res.ok || !json.id) throw new Error(`upload falhou: ${json?.error?.message || res.status}`);
-      return sendMessage(chatId, { type: 'document', document: { id: json.id, filename: fileName, caption: caption || undefined } });
+      const id = await uploadMedia(buffer, fileName, mimetype);
+      return sendMessage(chatId, { type: 'document', document: { id, filename: fileName, caption: caption || undefined } });
     },
+    async sendVoice(chatId, audio) {
+      const id = await uploadMedia(audio, 'voz.ogg', 'audio/ogg');
+      return sendMessage(chatId, { type: 'audio', audio: { id, voice: true } });
+    },
+    recording: async () => {}, // a Cloud API não tem indicador de "gravando áudio"
     react: (chatId, messageId, emoji) => sendMessage(chatId, { type: 'reaction', reaction: { message_id: messageId, emoji } }),
     async typing(chatId, on = true) {
       const id = lastInbound.get(chatId);

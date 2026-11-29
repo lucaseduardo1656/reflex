@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { log } from './logger.js';
 import { sleep } from './util.js';
 
-const ai = new GoogleGenAI({
+export const ai = new GoogleGenAI({
   apiKey: config.geminiKey,
   ...(config.geminiBaseUrl ? { httpOptions: { baseUrl: config.geminiBaseUrl } } : {}),
 });
@@ -21,16 +21,23 @@ const isCooling = (m) => (cooldownUntil.get(m) ?? 0) > Date.now();
 
 /** Gemini 3 aceita thinkingLevel; os outros modelos não. */
 const thinkingFor = (model) =>
-  /gemini-3/.test(model) && config.geminiThinking ? { thinkingConfig: { thinkingLevel: config.geminiThinking } } : {};
+  /gemini-3/.test(model) && !/tts|audio/.test(model) && config.geminiThinking ? { thinkingConfig: { thinkingLevel: config.geminiThinking } } : {};
 
 /**
  * generateContent com timeout, retry/backoff e modelos reserva.
  * Se um modelo estiver sobrecarregado ou travar, cai na hora para o próximo da lista
  * e deixa o que falhou de castigo por um tempo.
  */
-export async function generate({ contents, systemInstruction, tools, temperature = 0.8, model = config.geminiModel }) {
-  const all = [model, ...config.geminiFallbackModels.filter((m) => m !== model)];
-  const healthy = all.filter((m) => !isCooling(m));
+export async function generate({
+  contents, systemInstruction, tools, temperature = 0.8, model = config.geminiModel,
+  fallbacks = config.geminiFallbackModels, extraConfig = {}, cooldownScope = 'chat',
+}) {
+  // O castigo é por uso (conversa, busca, voz): a busca falhar por cota não pode tirar o modelo da conversa.
+  const key = (m) => `${cooldownScope}:${m}`;
+  const all = [model, ...fallbacks.filter((m) => m !== model)];
+  // functionCallingConfig só faz sentido quando há funções declaradas (não para googleSearch puro).
+  const hasFunctions = tools?.some((t) => t.functionDeclarations?.length);
+  const healthy = all.filter((m) => !isCooling(key(m)));
   const models = healthy.length ? healthy : all;
   let lastErr;
   for (const [i, current] of models.entries()) {
@@ -47,10 +54,12 @@ export async function generate({ contents, systemInstruction, tools, temperature
             temperature,
             abortSignal: AbortSignal.timeout(config.geminiTimeoutMs),
             ...thinkingFor(current),
-            ...(tools ? { tools, toolConfig: { functionCallingConfig: { mode: 'AUTO' } } } : {}),
+            ...(tools ? { tools } : {}),
+            ...(hasFunctions ? { toolConfig: { functionCallingConfig: { mode: 'AUTO' } } } : {}),
+            ...extraConfig,
           },
         });
-        cooldownUntil.delete(current);
+        cooldownUntil.delete(key(current));
         return res;
       } catch (err) {
         lastErr = err;
@@ -58,11 +67,12 @@ export async function generate({ contents, systemInstruction, tools, temperature
         const retryable = RETRYABLE.has(status) || isTimeout(err) || isNetwork(err);
         if (!retryable) throw err;
         log.warn({ model: current, status, timeout: isTimeout(err), attempt }, 'Gemini indisponível/lento');
+        if (status === 429) break; // cota estourada não volta em segundos: vai direto pro próximo modelo
         if (attempt < maxAttempts) await sleep(1000 * 2 ** (attempt - 1) + Math.random() * 500);
       }
     }
     if (!isLast) {
-      cooldownUntil.set(current, Date.now() + config.geminiCooldownMs);
+      cooldownUntil.set(key(current), Date.now() + config.geminiCooldownMs);
       log.warn({ from: current, to: models[i + 1] }, 'trocando para modelo reserva');
     }
   }

@@ -3,6 +3,37 @@ import { config } from './config.js';
 import { checklistPdf, slugify } from './pdf.js';
 import { formatLocal } from './util.js';
 import { log } from './logger.js';
+import { searchWeb } from './web.js';
+import { textToVoice } from './voice.js';
+
+const webTools = [
+  {
+    name: 'search_web',
+    description:
+      'Pesquisa na internet (Google) e/ou lê links. Use para qualquer coisa atual ou que você não tem certeza: notícias, placares, cotações, clima, preços, horários, endereços, lançamentos, "o que é X", e para abrir links que o usuário mandar. Devolve um resumo com as fontes.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        query: { type: 'STRING', description: 'O que pesquisar, bem específico (inclua cidade/data quando fizer diferença).' },
+        urls: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Opcional: links para ler.' },
+      },
+      required: ['query'],
+    },
+  },
+];
+
+const voiceTools = [
+  {
+    name: 'send_voice_message',
+    description:
+      'Grava e envia uma nota de voz (áudio) com o texto informado, na sua voz. Escreva o texto do jeito que se fala: natural, sem emojis, sem formatação, sem listas e sem links.',
+    parameters: {
+      type: 'OBJECT',
+      properties: { text: { type: 'STRING', description: 'O que falar no áudio (de preferência até ~40 segundos de fala).' } },
+      required: ['text'],
+    },
+  },
+];
 
 /** Declarações que o Gemini enxerga. */
 export const toolDeclarations = [
@@ -80,6 +111,8 @@ export const toolDeclarations = [
       required: ['title', 'items'],
     },
   },
+  ...(config.webSearch ? webTools : []),
+  ...(config.voiceReplies !== 'never' ? voiceTools : []),
 ];
 
 /**
@@ -143,6 +176,28 @@ export async function runTool(name, args = {}, ctx) {
         await ctx.provider.sendDocument(ctx.chatId, buffer, fileName, 'application/pdf', args.caption);
         ctx.actions.push(`enviei o PDF "${fileName}" com ${items.length} itens`);
         return { ok: true, file: fileName };
+      }
+
+      case 'search_web': {
+        const query = String(args.query || '').trim();
+        if (!query) return { ok: false, error: 'Pesquisa vazia.' };
+        const result = await searchWeb(query, Array.isArray(args.urls) ? args.urls.map(String) : []);
+        if (result.ok) ctx.actions.push(`pesquisei na internet: "${query.slice(0, 80)}"`);
+        return result;
+      }
+
+      case 'send_voice_message': {
+        const text = String(args.text || '').trim().slice(0, 2000);
+        if (!text) return { ok: false, error: 'Texto vazio.' };
+        await ctx.provider.recording?.(ctx.chatId, true);
+        try {
+          const { audio, seconds, spoken } = await textToVoice(text);
+          await ctx.provider.sendVoice(ctx.chatId, audio, seconds);
+          ctx.actions.push(`mandei um áudio de ${seconds}s dizendo: "${spoken}"`);
+          return { ok: true, seconds, note: 'Áudio enviado. Não repita o mesmo conteúdo em texto.' };
+        } finally {
+          await ctx.provider.recording?.(ctx.chatId, false);
+        }
       }
 
       default:

@@ -26,7 +26,7 @@ import { BoundedMap, sleep } from '../util.js';
 /**
  * Conector via WhatsApp Web (Baileys). Não oficial: use um número de teste.
  * Interface comum dos providers:
- *   start(onMessage) · sendText · sendDocument · react · typing · markRead · isReady
+ *   start(onMessage) · sendText · sendDocument · sendVoice · react · typing · recording · markRead · isReady
  */
 export function createBaileysProvider() {
   const authDir = path.join(config.dataDir, 'baileys-auth');
@@ -200,6 +200,8 @@ export function createBaileysProvider() {
     };
   }
 
+  const recordingChats = new Set();
+
   async function send(chatId, content) {
     if (!sock) throw new Error('WhatsApp não conectado');
     const sent = await sock.sendMessage(chatId, content);
@@ -218,13 +220,20 @@ export function createBaileysProvider() {
     sendText: (chatId, text) => send(chatId, { text }),
     sendDocument: (chatId, buffer, fileName, mimetype, caption) =>
       send(chatId, { document: buffer, fileName, mimetype, caption: caption || undefined }),
+    sendVoice: (chatId, audio, seconds) =>
+      send(chatId, { audio, mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds }),
+    async recording(chatId, on = true) {
+      if (on) recordingChats.add(chatId); else recordingChats.delete(chatId);
+      if (!sock || !ready) return;
+      await sock.sendPresenceUpdate(on ? 'recording' : 'paused', chatId).catch(() => {});
+    },
     async react(chatId, messageId, emoji) {
       const key = inboundKeys.get(messageId);
       if (!key) throw new Error('mensagem não encontrada para reagir');
       await send(chatId, { react: { text: emoji, key } });
     },
     async typing(chatId, on = true) {
-      if (!sock || !ready) return;
+      if (!sock || !ready || recordingChats.has(chatId)) return; // "gravando áudio" tem prioridade
       await sock.sendPresenceUpdate(on ? 'composing' : 'paused', chatId).catch(() => {});
     },
     async markRead(chatId, messageIds) {

@@ -17,10 +17,10 @@ const list = (k) =>
 
 export const config = {
   geminiKey: env('GEMINI_API_KEY'),
-  geminiModel: env('GEMINI_MODEL', 'gemini-3-flash-preview'),
+  geminiModel: env('GEMINI_MODEL', 'gemini-flash-lite-latest'),
   geminiBaseUrl: env('GEMINI_BASE_URL'), // opcional: proxy/testes
   // Modelos reserva, usados quando o principal está sobrecarregado (503) ou não responde a tempo.
-  geminiFallbackModels: env('GEMINI_FALLBACK_MODELS', 'gemini-flash-lite-latest,gemini-flash-latest')
+  geminiFallbackModels: env('GEMINI_FALLBACK_MODELS', 'gemini-3-flash-preview,gemini-flash-latest')
     .split(',').map((s) => s.trim()).filter(Boolean),
   // Tempo máximo de cada chamada ao Gemini antes de desistir e tentar de novo (ms).
   geminiTimeoutMs: Number(env('GEMINI_TIMEOUT_MS', '20000')),
@@ -28,6 +28,20 @@ export const config = {
   geminiThinking: env('GEMINI_THINKING', 'minimal'),
   // Por quanto tempo um modelo que falhou fica de castigo antes de tentarmos ele de novo (ms).
   geminiCooldownMs: Number(env('GEMINI_COOLDOWN_MS', '300000')),
+  // Internet: busca no Google + leitura de links, via Gemini (grounding).
+  webSearch: env('WEB_SEARCH', 'true') === 'true',
+  webModels: env('WEB_MODELS', 'gemini-flash-lite-latest,gemini-3-flash-preview')
+    .split(',').map((s) => s.trim()).filter(Boolean),
+
+  // Respostas em áudio (nota de voz) via Gemini TTS + ffmpeg.
+  // auto = o modelo decide (prefere áudio quando o usuário manda áudio) · never = desliga
+  voiceReplies: env('VOICE_REPLIES', 'auto').toLowerCase(),
+  ttsModels: env('TTS_MODELS', 'gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-3.1-flash-tts-preview')
+    .split(',').map((s) => s.trim()).filter(Boolean),
+  ttsVoice: env('TTS_VOICE', 'Puck'),
+  ttsStyle: env('TTS_STYLE', 'Fale em português do Brasil, num tom natural, leve e descontraído, como num áudio de WhatsApp para um amigo:'),
+  ffmpegPath: env('FFMPEG_PATH', 'ffmpeg'),
+
   botName: env('BOT_NAME', 'Instinct'),
   timezone: env('TIMEZONE', 'America/Sao_Paulo'),
 

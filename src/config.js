@@ -17,13 +17,17 @@ const list = (k) =>
 
 export const config = {
   geminiKey: env('GEMINI_API_KEY'),
-  geminiModel: env('GEMINI_MODEL', 'gemini-flash-latest'),
+  geminiModel: env('GEMINI_MODEL', 'gemini-3-flash-preview'),
   geminiBaseUrl: env('GEMINI_BASE_URL'), // opcional: proxy/testes
   // Modelos reserva, usados quando o principal está sobrecarregado (503) ou não responde a tempo.
-  geminiFallbackModels: env('GEMINI_FALLBACK_MODELS', 'gemini-flash-lite-latest')
+  geminiFallbackModels: env('GEMINI_FALLBACK_MODELS', 'gemini-flash-lite-latest,gemini-flash-latest')
     .split(',').map((s) => s.trim()).filter(Boolean),
   // Tempo máximo de cada chamada ao Gemini antes de desistir e tentar de novo (ms).
-  geminiTimeoutMs: Number(env('GEMINI_TIMEOUT_MS', '30000')),
+  geminiTimeoutMs: Number(env('GEMINI_TIMEOUT_MS', '20000')),
+  // Nível de raciocínio dos modelos Gemini 3 (minimal | low | medium | high). Menos = responde mais rápido.
+  geminiThinking: env('GEMINI_THINKING', 'minimal'),
+  // Por quanto tempo um modelo que falhou fica de castigo antes de tentarmos ele de novo (ms).
+  geminiCooldownMs: Number(env('GEMINI_COOLDOWN_MS', '300000')),
   botName: env('BOT_NAME', 'Instinct'),
   timezone: env('TIMEZONE', 'America/Sao_Paulo'),
 

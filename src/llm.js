@@ -14,29 +14,44 @@ const isTimeout = (err) => err?.name === 'AbortError' || err?.name === 'TimeoutE
 // Falhas de rede (ex.: "fetch failed: other side closed") também valem nova tentativa.
 const isNetwork = (err) => err instanceof TypeError && /fetch failed/i.test(String(err?.message));
 
+// Modelos que falharam recentemente ficam "de castigo" e são pulados até o prazo acabar,
+// para não perder tempo batendo num modelo sobrecarregado a cada mensagem.
+const cooldownUntil = new Map();
+const isCooling = (m) => (cooldownUntil.get(m) ?? 0) > Date.now();
+
+/** Gemini 3 aceita thinkingLevel; os outros modelos não. */
+const thinkingFor = (model) =>
+  /gemini-3/.test(model) && config.geminiThinking ? { thinkingConfig: { thinkingLevel: config.geminiThinking } } : {};
+
 /**
  * generateContent com timeout, retry/backoff e modelos reserva.
- * Se o modelo principal estiver sobrecarregado ou travar, cai para o próximo da lista
- * em vez de deixar o usuário vendo "digitando..." por minutos.
+ * Se um modelo estiver sobrecarregado ou travar, cai na hora para o próximo da lista
+ * e deixa o que falhou de castigo por um tempo.
  */
 export async function generate({ contents, systemInstruction, tools, temperature = 0.8, model = config.geminiModel }) {
-  const models = [model, ...config.geminiFallbackModels.filter((m) => m !== model)];
+  const all = [model, ...config.geminiFallbackModels.filter((m) => m !== model)];
+  const healthy = all.filter((m) => !isCooling(m));
+  const models = healthy.length ? healthy : all;
   let lastErr;
   for (const [i, current] of models.entries()) {
     const isLast = i === models.length - 1;
-    const maxAttempts = isLast ? 3 : 2;
+    // Com reserva disponível, uma tentativa basta; no último modelo insistimos um pouco mais.
+    const maxAttempts = isLast ? 3 : 1;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        return await ai.models.generateContent({
+        const res = await ai.models.generateContent({
           model: current,
           contents,
           config: {
             systemInstruction,
             temperature,
             abortSignal: AbortSignal.timeout(config.geminiTimeoutMs),
+            ...thinkingFor(current),
             ...(tools ? { tools, toolConfig: { functionCallingConfig: { mode: 'AUTO' } } } : {}),
           },
         });
+        cooldownUntil.delete(current);
+        return res;
       } catch (err) {
         lastErr = err;
         const status = statusOf(err);
@@ -46,7 +61,10 @@ export async function generate({ contents, systemInstruction, tools, temperature
         if (attempt < maxAttempts) await sleep(1000 * 2 ** (attempt - 1) + Math.random() * 500);
       }
     }
-    if (!isLast) log.warn({ from: current, to: models[i + 1] }, 'trocando para modelo reserva');
+    if (!isLast) {
+      cooldownUntil.set(current, Date.now() + config.geminiCooldownMs);
+      log.warn({ from: current, to: models[i + 1] }, 'trocando para modelo reserva');
+    }
   }
   throw lastErr;
 }

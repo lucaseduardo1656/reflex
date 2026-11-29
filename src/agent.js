@@ -78,6 +78,9 @@ export async function runAgent({ chatId, items, provider, say }) {
       responses.push({ functionResponse: { id: call.id, name: call.name, response: result } });
     }
     contents.push({ role: 'user', parts: responses });
+
+    // Só reagiu e já escreveu o texto: não precisa de outra ida ao modelo.
+    if (text && calls.every((c) => c.name === 'react_to_message')) break;
   }
 
   // Persiste a rodada em texto (mídia vira descrição).

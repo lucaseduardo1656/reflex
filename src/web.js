@@ -1,5 +1,6 @@
 import { config } from './config.js';
 import { generate, responseText } from './llm.js';
+import { chat } from './models/index.js';
 import { log } from './logger.js';
 
 const URL_RE = /https?:\/\/[^\s<>"')]+/g;
@@ -113,16 +114,16 @@ async function viaLocal(query, links) {
     ...pages.map((p) => `PÁGINA: ${p.title || p.url}\nURL: ${p.url}\n${p.text}`),
   ].filter(Boolean).join('\n\n---\n\n');
 
-  const res = await generate({
-    temperature: 0.2, cooldownScope: 'web-local',
-    contents: [{ role: 'user', parts: [{ text:
+  const res = await chat({
+    temperature: 0.2, scope: 'web-local',
+    messages: [{ role: 'user', parts: [{ type: 'text', text:
 `Com base SOMENTE no material abaixo (buscado agora na internet), responda à pergunta em português do Brasil, de forma objetiva, com números/datas quando houver. Se o material não responder, diga isso claramente. Não invente.
 ${nowLine()}
 Pergunta: ${query}
 
 ${material}` }] }],
   });
-  const answer = responseText(res);
+  const answer = res.text;
   if (!answer) throw new Error('resposta vazia');
   const sources = (pages.length ? pages : results).slice(0, 4).map((p) => ({ title: p.title, url: p.url }));
   return { ok: true, via: 'busca própria', answer, sources };

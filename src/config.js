@@ -15,19 +15,51 @@ const list = (k) =>
     .map((s) => s.replace(/\D/g, ''))
     .filter(Boolean);
 
+const specs = (v) => v.split(',').map((s) => s.trim()).filter(Boolean);
+
+// Compatibilidade: antes só existia Gemini (GEMINI_MODEL / GEMINI_FALLBACK_MODELS).
+const legacyModel = env('GEMINI_MODEL') ? `gemini:${env('GEMINI_MODEL')}` : '';
+const legacyFallbacks = env('GEMINI_FALLBACK_MODELS')
+  ? specs(env('GEMINI_FALLBACK_MODELS')).map((m) => (m.includes(':') ? m : `gemini:${m}`)).join(',')
+  : '';
+
 export const config = {
+  // ===== Modelos de conversa (vários provedores) =====
+  // Formato "provedor:modelo" (gemini | anthropic | openai). Sem prefixo, o provedor é deduzido pelo nome.
+  llmModel: env('LLM_MODEL', legacyModel || 'gemini:gemini-flash-lite-latest'),
+  llmFallbackModels: specs(env('LLM_FALLBACK_MODELS', legacyFallbacks || 'gemini:gemini-3-flash-preview,gemini:gemini-flash-latest')),
+  // Tempo máximo de cada chamada antes de desistir e tentar o próximo (ms).
+  llmTimeoutMs: Number(env('LLM_TIMEOUT_MS', env('GEMINI_TIMEOUT_MS', '20000'))),
+  // Por quanto tempo um modelo que falhou fica de castigo antes de tentarmos ele de novo (ms).
+  llmCooldownMs: Number(env('LLM_COOLDOWN_MS', env('GEMINI_COOLDOWN_MS', '300000'))),
+
+  anthropic: {
+    apiKey: env('ANTHROPIC_API_KEY'),
+    authToken: env('ANTHROPIC_AUTH_TOKEN'),
+    baseUrl: env('ANTHROPIC_BASE_URL'), // opcional: testes/proxy
+    // Esforço de raciocínio (low | medium | high | xhigh | max). Conversa de WhatsApp vai bem com low.
+    effort: env('ANTHROPIC_EFFORT', 'low'),
+    maxTokens: int('ANTHROPIC_MAX_TOKENS', 16000),
+    // Se o modelo recusar por política de segurança, a própria API refaz o pedido num modelo reserva.
+    refusalFallback: env('ANTHROPIC_REFUSAL_FALLBACK', 'true') === 'true',
+  },
+
+  openai: {
+    apiKey: env('OPENAI_API_KEY'),
+    // Opcional: qualquer API compatível com OpenAI (OpenRouter, Groq, Ollama, LM Studio...).
+    baseUrl: env('OPENAI_BASE_URL'),
+    reasoningEffort: env('OPENAI_REASONING_EFFORT'), // opcional (minimal | low | medium | high)
+    maxTokens: int('OPENAI_MAX_TOKENS', 16000),
+  },
+
+  // ===== Gemini (conversa + recursos que só ele faz aqui: áudio, voz, embeddings, busca Google) =====
   geminiKey: env('GEMINI_API_KEY'),
-  geminiModel: env('GEMINI_MODEL', 'gemini-flash-lite-latest'),
   geminiBaseUrl: env('GEMINI_BASE_URL'), // opcional: proxy/testes
-  // Modelos reserva, usados quando o principal está sobrecarregado (503) ou não responde a tempo.
-  geminiFallbackModels: env('GEMINI_FALLBACK_MODELS', 'gemini-3-flash-preview,gemini-flash-latest')
-    .split(',').map((s) => s.trim()).filter(Boolean),
-  // Tempo máximo de cada chamada ao Gemini antes de desistir e tentar de novo (ms).
-  geminiTimeoutMs: Number(env('GEMINI_TIMEOUT_MS', '20000')),
+  // Modelo Gemini das tarefas auxiliares (transcrever áudio) e seus reservas.
+  geminiModel: env('GEMINI_MODEL', 'gemini-flash-lite-latest'),
+  geminiFallbackModels: specs(env('GEMINI_FALLBACK_MODELS', 'gemini-3-flash-preview,gemini-flash-latest')).map((m) => m.replace(/^gemini:/, '')),
   // Nível de raciocínio dos modelos Gemini 3 (minimal | low | medium | high). Menos = responde mais rápido.
   geminiThinking: env('GEMINI_THINKING', 'minimal'),
-  // Por quanto tempo um modelo que falhou fica de castigo antes de tentarmos ele de novo (ms).
-  geminiCooldownMs: Number(env('GEMINI_COOLDOWN_MS', '300000')),
   // Internet: busca no Google + leitura de links, via Gemini (grounding).
   webSearch: env('WEB_SEARCH', 'true') === 'true',
   // Como o bot se identifica ao abrir páginas.
@@ -83,9 +115,30 @@ export const config = {
 
 fs.mkdirSync(config.dataDir, { recursive: true });
 
+export const PROVIDERS = ['gemini', 'anthropic', 'openai'];
+
+/** "anthropic:claude-opus-5-5" → "anthropic". Sem prefixo, deduz pelo nome do modelo. */
+export function providerOf(spec) {
+  const [prefix, rest] = String(spec).split(/:(.*)/s);
+  if (rest !== undefined && /^[a-z]+$/.test(prefix)) return prefix;
+  if (/^claude/i.test(spec)) return 'anthropic';
+  if (/^(gpt|o\d|chatgpt)/i.test(spec)) return 'openai';
+  return 'gemini';
+}
+
+/** "anthropic:claude-opus-5-5" → "claude-opus-5-5". */
+export const modelOf = (spec) => (/^[a-z]+:/.test(spec) ? spec.slice(spec.indexOf(':') + 1) : spec);
+
 export function assertConfig() {
   const errors = [];
-  if (!config.geminiKey) errors.push('GEMINI_API_KEY não definido no .env');
+  const keys = { gemini: config.geminiKey, anthropic: config.anthropic.apiKey || config.anthropic.authToken, openai: config.openai.apiKey };
+  const usable = [config.llmModel, ...config.llmFallbackModels].filter((spec) => keys[providerOf(spec)]);
+  if (!usable.length) {
+    errors.push(`Nenhum modelo de conversa tem chave configurada (LLM_MODEL=${config.llmModel}). Defina GEMINI_API_KEY, ANTHROPIC_API_KEY ou OPENAI_API_KEY.`);
+  }
+  for (const spec of [config.llmModel, ...config.llmFallbackModels]) {
+    if (!PROVIDERS.includes(providerOf(spec))) errors.push(`Provedor desconhecido em "${spec}" (use gemini:, anthropic: ou openai:)`);
+  }
   if (!['baileys', 'cloud'].includes(config.provider)) errors.push('WA_PROVIDER deve ser "baileys" ou "cloud"');
   if (config.provider === 'cloud') {
     if (!config.cloud.token) errors.push('CLOUD_TOKEN não definido');

@@ -69,7 +69,7 @@ async function handleBatch(chatId, batch) {
     log.info({ chatId, n: items.length, preview: items.map((i) => i.text.slice(0, 60)) }, '📩 lote');
 
     let firstSay = true;
-    const { said, actions } = await runAgent({
+    const { said, actions, model } = await runAgent({
       chatId,
       items,
       provider,
@@ -78,7 +78,7 @@ async function handleBatch(chatId, batch) {
         await sendBubbles(provider, chatId, bubbles);
       },
     });
-    log.info({ chatId, bubbles: said.length, actions }, '📤 respondido');
+    log.info({ chatId, bubbles: said.length, actions, model }, '📤 respondido');
   } catch (err) {
     log.error({ err, chatId }, 'falha no agente');
     await provider.sendText(chatId, 'Eita, deu um curto aqui do meu lado 😵‍💫 Tenta de novo daqui a pouquinho?').catch(() => {});
@@ -114,7 +114,7 @@ async function onMessage(msg) {
 
 await provider.start(onMessage);
 startScheduler(provider);
-log.info({ provider: provider.name, model: config.geminiModel, debounceMs: config.debounceMs }, `🤖 ${config.botName} no ar`);
+log.info({ provider: provider.name, model: config.llmModel, fallbacks: config.llmFallbackModels, debounceMs: config.debounceMs }, `🤖 ${config.botName} no ar`);
 
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { log.info('encerrando'); process.exit(0); });
 process.on('unhandledRejection', (err) => log.error({ err }, 'unhandledRejection'));

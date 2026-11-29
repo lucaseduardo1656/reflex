@@ -1,4 +1,4 @@
-# Assist: assistente pessoal no WhatsApp (Gemini)
+# Assist: assistente pessoal no WhatsApp (Gemini, Claude ou GPT)
 
 Um agente de IA que conversa pelo WhatsApp de um jeito parecido com uma pessoa:
 
@@ -11,6 +11,7 @@ Um agente de IA que conversa pelo WhatsApp de um jeito parecido com uma pessoa:
 - **Checklist em PDF**, gerado e enviado como documento.
 - **Internet:** pesquisa no Google e lê links que você mandar (via Gemini). A busca no Google exige a API do Gemini com cobrança ativada; a leitura de links funciona no plano gratuito.
 - **Responde em áudio:** grava notas de voz com o Gemini TTS (prefere áudio quando você manda áudio). Precisa do `ffmpeg`.
+- **Vários provedores de IA:** Google Gemini, Anthropic (Claude) e OpenAI (GPT, ou qualquer API compatível como OpenRouter e Ollama). Escolha o modelo principal e os reservas no `.env` (`LLM_MODEL`, `LLM_FALLBACK_MODELS`); se um falhar, o bot troca de modelo, até de provedor, sem perder a conversa. Transcrição de áudio, voz, busca de memória e busca no Google usam o Gemini.
 - Dois conectores: **Baileys** (WhatsApp Web, ótimo para testar no Termux) e **Cloud API oficial da Meta**.
 
 Não precisa de Redis, Postgres nem Docker. Usa o SQLite embutido no Node (`node:sqlite`) e não tem dependência nativa, então roda direto no Termux.

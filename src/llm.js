@@ -1,12 +1,12 @@
-import { GoogleGenAI } from '@google/genai';
+/**
+ * Chamadas diretas ao Gemini para o que só ele faz aqui: transcrever áudio, voz (TTS),
+ * busca Google (grounding) e leitura de links. A CONVERSA passa por ./models (vários provedores).
+ */
 import { config } from './config.js';
 import { log } from './logger.js';
 import { sleep } from './util.js';
-
-export const ai = new GoogleGenAI({
-  apiKey: config.geminiKey,
-  ...(config.geminiBaseUrl ? { httpOptions: { baseUrl: config.geminiBaseUrl } } : {}),
-});
+import { geminiClient, thinkingFor } from './models/gemini.js';
+import { chat } from './models/index.js';
 
 const RETRYABLE = new Set([429, 500, 503, 504]);
 const statusOf = (err) => err?.status ?? err?.code;
@@ -18,10 +18,6 @@ const isNetwork = (err) => err instanceof TypeError && /fetch failed/i.test(Stri
 // para não perder tempo batendo num modelo sobrecarregado a cada mensagem.
 const cooldownUntil = new Map();
 const isCooling = (m) => (cooldownUntil.get(m) ?? 0) > Date.now();
-
-/** Gemini 3 aceita thinkingLevel; os outros modelos não. */
-const thinkingFor = (model) =>
-  /gemini-3/.test(model) && !/tts|audio/.test(model) && config.geminiThinking ? { thinkingConfig: { thinkingLevel: config.geminiThinking } } : {};
 
 /**
  * generateContent com timeout, retry/backoff e modelos reserva.
@@ -46,13 +42,14 @@ export async function generate({
     const maxAttempts = isLast ? 3 : 1;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        const res = await ai.models.generateContent({
+        if (!config.geminiKey) throw new Error('Este recurso usa o Gemini: defina GEMINI_API_KEY.');
+        const res = await geminiClient().models.generateContent({
           model: current,
           contents,
           config: {
             systemInstruction,
             temperature,
-            abortSignal: AbortSignal.timeout(config.geminiTimeoutMs),
+            abortSignal: AbortSignal.timeout(config.llmTimeoutMs),
             ...thinkingFor(current),
             ...(tools ? { tools } : {}),
             ...(hasFunctions ? { toolConfig: { functionCallingConfig: { mode: 'AUTO' } } } : {}),
@@ -65,14 +62,14 @@ export async function generate({
         lastErr = err;
         const status = statusOf(err);
         const retryable = RETRYABLE.has(status) || isTimeout(err) || isNetwork(err);
-        if (!retryable) throw err;
+        if (!retryable || !config.geminiKey) throw err;
         log.warn({ model: current, status, timeout: isTimeout(err), attempt }, 'Gemini indisponível/lento');
         if (status === 429) break; // cota estourada não volta em segundos: vai direto pro próximo modelo
         if (attempt < maxAttempts) await sleep(1000 * 2 ** (attempt - 1) + Math.random() * 500);
       }
     }
     if (!isLast) {
-      cooldownUntil.set(key(current), Date.now() + config.geminiCooldownMs);
+      cooldownUntil.set(key(current), Date.now() + config.llmCooldownMs);
       log.warn({ from: current, to: models[i + 1] }, 'trocando para modelo reserva');
     }
   }
@@ -106,14 +103,11 @@ function normalizeAudioMime(m = '') {
   return base || 'audio/ogg';
 }
 
-/** Junta o resumo antigo com mensagens antigas num resumo novo e compacto. */
+/** Junta o resumo antigo com mensagens antigas num resumo novo e compacto (qualquer provedor). */
 export async function summarize(previousSummary, transcript) {
-  const res = await generate({
-    temperature: 0.2,
-    contents: [{
-      role: 'user',
-      parts: [{
-        text:
+  const res = await chat({
+    temperature: 0.2, scope: 'summary',
+    messages: [{ role: 'user', parts: [{ type: 'text', text:
 `Você mantém o resumo de longo prazo de uma conversa de WhatsApp entre um usuário e um assistente.
 
 RESUMO ATUAL:
@@ -122,9 +116,7 @@ ${previousSummary || '(vazio)'}
 MENSAGENS NOVAS A INCORPORAR:
 ${transcript}
 
-Escreva o novo resumo em português, em tópicos curtos, com no máximo ~200 palavras. Preserve: fatos sobre o usuário, pedidos em aberto, combinados, decisões e o tom da relação. Descarte conversa fiada. Responda só com o resumo.`,
-      }],
-    }],
+Escreva o novo resumo em português, em tópicos curtos, com no máximo ~200 palavras. Preserve: fatos sobre o usuário, pedidos em aberto, combinados, decisões e o tom da relação. Descarte conversa fiada. Responda só com o resumo.` }] }],
   });
-  return responseText(res);
+  return res.text;
 }

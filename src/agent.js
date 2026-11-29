@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { store } from './db.js';
-import { generate, responseText, summarize } from './llm.js';
+import { summarize } from './llm.js';
+import { chat } from './models/index.js';
 import { buildSystemPrompt } from './prompt.js';
 import { runTool, toolDeclarations } from './tools.js';
 import { splitBubbles } from './util.js';
@@ -40,37 +41,42 @@ export async function runAgent({ chatId, items, provider, say }) {
     refs,
   });
 
-  // Histórico persistido → formato do Gemini (mesclando papéis repetidos).
-  const contents = [];
+  // Histórico persistido → formato neutro (cada provedor traduz para o seu).
+  const messages = [];
   for (const m of history) {
-    const last = contents.at(-1);
-    if (last?.role === m.role) last.parts.push({ text: m.content });
-    else contents.push({ role: m.role, parts: [{ text: m.content }] });
+    const role = m.role === 'model' ? 'assistant' : 'user';
+    const last = messages.at(-1);
+    if (last?.role === role) last.parts.push({ type: 'text', text: m.content });
+    else messages.push({ role, parts: [{ type: 'text', text: m.content }] });
   }
-  if (contents[0]?.role === 'model') contents.unshift({ role: 'user', parts: [{ text: '(início)' }] });
+  if (messages[0]?.role === 'assistant') messages.unshift({ role: 'user', parts: [{ type: 'text', text: '(início)' }] });
 
-  // Rodada atual: texto com referências + mídia inline.
+  // Rodada atual: texto com referências + mídia.
   const userParts = [];
   for (const it of items) {
-    userParts.push({ text: `[${it.ref}] ${it.text || '(sem texto)'}` });
-    if (it.media) userParts.push({ inlineData: { mimeType: it.media.mimeType, data: it.media.data.toString('base64') } });
+    userParts.push({ type: 'text', text: `[${it.ref}] ${it.text || '(sem texto)'}` });
+    if (it.media) userParts.push({ type: 'media', mimeType: it.media.mimeType, data: it.media.data.toString('base64') });
   }
-  if (contents.at(-1)?.role === 'user') contents.at(-1).parts.push(...userParts);
-  else contents.push({ role: 'user', parts: userParts });
+  if (messages.at(-1)?.role === 'user') messages.at(-1).parts.push(...userParts);
+  else messages.push({ role: 'user', parts: userParts });
 
   const said = [];
+  let servedBy = null;
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const res = await generate({ contents, systemInstruction, tools: [{ functionDeclarations: toolDeclarations }] });
-    const candidate = res?.candidates?.[0];
-    if (!candidate?.content) {
-      log.warn({ finish: candidate?.finishReason, feedback: res?.promptFeedback }, 'resposta vazia do Gemini');
+    const res = await chat({ system: systemInstruction, messages, tools: toolDeclarations });
+    servedBy = res.model;
+    if (res.finish === 'refusal') {
+      log.warn({ chatId, model: res.model, reason: res.refusal }, 'o modelo recusou responder');
       break;
     }
-    // Devolve o conteúdo do modelo intacto (preserva thought signatures do Gemini 3).
-    contents.push(candidate.content);
+    if (!res.message.parts.length) {
+      log.warn({ chatId, model: res.model, finish: res.finish }, 'resposta vazia do modelo');
+      break;
+    }
+    messages.push(res.message);
 
-    const text = responseText(res);
+    const { text } = res;
     if (text) {
       const bubbles = splitBubbles(text);
       if (bubbles.length) {
@@ -79,16 +85,16 @@ export async function runAgent({ chatId, items, provider, say }) {
       }
     }
 
-    const calls = res.functionCalls ?? [];
+    const calls = res.toolCalls;
     if (!calls.length) break;
 
-    const responses = [];
+    const results = [];
     for (const call of calls) {
       log.info({ chatId, tool: call.name, args: call.args }, 'ferramenta');
       const result = await runTool(call.name, call.args, ctx);
-      responses.push({ functionResponse: { id: call.id, name: call.name, response: result } });
+      results.push({ type: 'tool_result', id: call.id, name: call.name, result });
     }
-    contents.push({ role: 'user', parts: responses });
+    messages.push({ role: 'user', parts: results });
 
     // Só reagiu e já escreveu o texto: não precisa de outra ida ao modelo.
     if (text && calls.every((c) => c.name === 'react_to_message')) break;
@@ -100,7 +106,7 @@ export async function runAgent({ chatId, items, provider, say }) {
   store.addMessage(chatId, 'model', modelLog || '(reagi sem texto)');
 
   compactHistory(chatId).catch((err) => log.warn({ err }, 'falha ao resumir histórico'));
-  return { said, actions: ctx.actions };
+  return { said, actions: ctx.actions, model: servedBy };
 }
 
 /** Quando o histórico passa do limite, as mensagens mais antigas viram resumo. */

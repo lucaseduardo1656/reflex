@@ -1,6 +1,6 @@
 import { config } from './config.js';
 import { store } from './db.js';
-import { ai } from './llm.js';
+import { geminiClient } from './models/gemini.js';
 import { log } from './logger.js';
 
 /**
@@ -29,7 +29,8 @@ const fromBlob = (blob) => (blob ? new Float32Array(new Uint8Array(blob).buffer.
 /** Gera embeddings (normalizados) para vários textos de uma vez. */
 export async function embed(texts, taskType) {
   if (!texts.length) return [];
-  const res = await ai.models.embedContent({
+  if (!config.geminiKey) throw new Error('A busca de memória usa embeddings do Gemini: defina GEMINI_API_KEY.');
+  const res = await geminiClient().models.embedContent({
     model: config.embeddingModel,
     contents: texts,
     config: { taskType, outputDimensionality: config.embeddingDim, abortSignal: AbortSignal.timeout(15_000) },
@@ -85,6 +86,8 @@ export async function memoriesForPrompt(chatId, conversationText) {
   if (total <= config.memoryAllMax) return { memories: store.memories(chatId), total, mode: 'all' };
 
   const all = store.memories(chatId);
+  // Sem Gemini não há embeddings: vão as mais recentes.
+  if (!config.geminiKey) return { memories: all.slice(-(config.memoryTopK + config.memoryRecent)), total, mode: 'recent' };
   const recent = all.slice(-config.memoryRecent);
   try {
     const top = await searchMemories(chatId, conversationText.slice(-4000), config.memoryTopK);

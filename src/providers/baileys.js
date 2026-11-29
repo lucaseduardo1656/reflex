@@ -166,8 +166,14 @@ export function createBaileysProvider() {
       if (size > config.maxMediaBytes) {
         media = { tooLarge: true, mimeType: body.mimetype, fileName: body.fileName };
       } else {
-        const data = await downloadMediaMessage(msg, 'buffer', {}, { logger: waLogger, reuploadRequest: sock.updateMediaMessage });
-        media = { data, mimeType: (body.mimetype || '').split(';')[0], fileName: body.fileName, ptt: Boolean(body.ptt) };
+        try {
+          const data = await downloadMediaMessage(msg, 'buffer', {}, { logger: waLogger, reuploadRequest: sock.updateMediaMessage });
+          media = { data, mimeType: (body.mimetype || '').split(';')[0], fileName: body.fileName, ptt: Boolean(body.ptt) };
+        } catch (err) {
+          // Sem a mídia, a mensagem ainda chega ao agente (ele avisa que não conseguiu abrir).
+          log.warn({ err: err?.message, mediaKind }, 'falha ao baixar mídia');
+          media = { failed: true, mimeType: body.mimetype, fileName: body.fileName };
+        }
       }
     }
 

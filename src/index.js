@@ -23,6 +23,12 @@ async function prepare(msg, ref) {
   const m = msg.media;
   if (!m) return item;
 
+  if (m.failed) {
+    const label = { image: 'uma imagem', sticker: 'uma figurinha', video: 'um vídeo', audio: 'um áudio', document: 'um documento' }[msg.mediaKind] || 'uma mídia';
+    item.text = `${item.text}\n[enviou ${label}, mas não consegui baixar o arquivo]`.trim();
+    return item;
+  }
+
   if (m.tooLarge) {
     item.text = `${item.text}\n[enviou um ${msg.mediaKind} grande demais para eu abrir]`.trim();
     return item;

@@ -30,6 +30,8 @@ export const config = {
   geminiCooldownMs: Number(env('GEMINI_COOLDOWN_MS', '300000')),
   // Internet: busca no Google + leitura de links, via Gemini (grounding).
   webSearch: env('WEB_SEARCH', 'true') === 'true',
+  // Como o bot se identifica ao abrir páginas.
+  webUserAgent: env('WEB_USER_AGENT', 'AssistBot/0.1 (assistente pessoal de WhatsApp; https://github.com/lucaseduardo1656/Assist)'),
   webModels: env('WEB_MODELS', 'gemini-flash-lite-latest,gemini-3-flash-preview')
     .split(',').map((s) => s.trim()).filter(Boolean),
 

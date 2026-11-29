@@ -3,7 +3,7 @@ import { generate, responseText } from './llm.js';
 import { log } from './logger.js';
 
 const URL_RE = /https?:\/\/[^\s<>"')]+/g;
-const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
+const UA = () => config.webUserAgent;
 const PAGE_CHARS = 6000;
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -29,7 +29,7 @@ export function htmlToText(html) {
 
 async function get(url, ms = 10_000) {
   const res = await fetch(url, {
-    headers: { 'User-Agent': UA, 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.6' },
+    headers: { 'User-Agent': UA(), 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.6' },
     redirect: 'follow',
     signal: AbortSignal.timeout(ms),
   });
@@ -52,6 +52,10 @@ export async function fetchPage(url) {
 export async function duckSearch(query, max = 6) {
   const res = await get(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}&kl=br-pt`);
   const html = await res.text();
+  // 202 + página "anomaly" = o DuckDuckGo recusou a busca automatizada (comum em IP de datacenter).
+  if (res.status === 202 || /anomaly-modal|challenge-form/.test(html)) {
+    throw new Error('o DuckDuckGo recusou a busca automatizada deste IP');
+  }
   const results = [];
   // Cada resultado começa no link de título (class="result__a"); o resumo vem logo depois.
   for (const chunk of html.split(/(?=<a[^>]*class="result__a")/).slice(1)) {

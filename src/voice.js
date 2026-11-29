@@ -53,6 +53,15 @@ function durationSeconds(buffer, mimeType) {
 }
 
 /**
+ * Monta o pedido para o modelo de voz. Sem estilo, vai só o texto (o sotaque sai do próprio texto).
+ * Com estilo, usa o formato de notas de direção + transcrição, que separa o que é instrução do que é fala.
+ */
+export function ttsPrompt(spoken) {
+  if (!config.ttsStyle) return spoken;
+  return `### DIRECTOR'S NOTES (instructions only, never read aloud)\n${config.ttsStyle}\n\n### TRANSCRIPT (read exactly this)\n${spoken}`;
+}
+
+/**
  * Gera uma nota de voz a partir do texto.
  * @returns {Promise<{ audio: Buffer, seconds: number, spoken: string }>}
  */
@@ -62,7 +71,7 @@ export async function textToVoice(text) {
   const [model, ...fallbacks] = config.ttsModels;
   const res = await generate({
     model, fallbacks, temperature: 1, cooldownScope: 'voice',
-    contents: [{ role: 'user', parts: [{ text: `${config.ttsStyle}\n\n${spoken}` }] }],
+    contents: [{ role: 'user', parts: [{ text: ttsPrompt(spoken) }] }],
     extraConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: config.ttsVoice } } },

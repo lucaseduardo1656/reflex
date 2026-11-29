@@ -10,7 +10,7 @@ const webTools = [
   {
     name: 'search_web',
     description:
-      'Pesquisa na internet (Google) e/ou lê links. Use para qualquer coisa atual ou que você não tem certeza: notícias, placares, cotações, clima, preços, horários, endereços, lançamentos, "o que é X", e para abrir links que o usuário mandar. Devolve um resumo com as fontes.',
+      'Pesquisa na internet e/ou lê páginas. Use para qualquer coisa atual ou que você não tem certeza: notícias, placares, cotações, clima, preços, horários, endereços, lançamentos, "o que é X", e para abrir links que o usuário mandar. Se você souber a página exata (ex.: um artigo da Wikipedia), passe em urls. Devolve um resumo com as fontes.',
     parameters: {
       type: 'OBJECT',
       properties: {

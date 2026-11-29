@@ -39,7 +39,8 @@ export const config = {
   ttsModels: env('TTS_MODELS', 'gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-3.1-flash-tts-preview')
     .split(',').map((s) => s.trim()).filter(Boolean),
   ttsVoice: env('TTS_VOICE', 'Puck'),
-  ttsStyle: env('TTS_STYLE', 'Fale em português do Brasil, num tom natural, leve e descontraído, como num áudio de WhatsApp para um amigo:'),
+  // Opcional. Vazio = manda só o texto (mais seguro: o modelo de voz às vezes LÊ a instrução em voz alta).
+  ttsStyle: env('TTS_STYLE', ''),
   ffmpegPath: env('FFMPEG_PATH', 'ffmpeg'),
 
   botName: env('BOT_NAME', 'Instinct'),

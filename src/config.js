@@ -50,7 +50,7 @@ export const config = {
   historyKeep: int('HISTORY_KEEP', 16),
 
   dataDir: path.resolve(process.cwd(), 'data'),
-  maxMediaBytes: 15 * 1024 * 1024,
+  maxMediaBytes: Number(env('MAX_MEDIA_MB', '15')) * 1024 * 1024, // mídia maior que isso não é baixada
 };
 
 fs.mkdirSync(config.dataDir, { recursive: true });

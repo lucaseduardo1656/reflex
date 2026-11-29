@@ -1,6 +1,7 @@
 {
   "name": "assist",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Assistente pessoal no WhatsApp com Gemini: debounce, várias mensagens, reações, memória, lembretes e PDFs.",
   "type": "module",
   "main": "src/index.js",

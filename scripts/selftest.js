@@ -160,7 +160,7 @@ ok('nowInfo');
     markRead: async () => {},
   };
   const chatId = '5511999999999@s.whatsapp.net';
-  store.touchUser(chatId, 'Lucas');
+  store.touchUser(chatId, 'Maria');
   const { said, actions } = await runAgent({
     chatId,
     provider,
@@ -179,7 +179,7 @@ ok('nowInfo');
   assert.equal(store.history(chatId).length, 2);
   // 2ª chamada deve conter o functionResponse e o system prompt com contexto
   assert.ok(calls[1].contents.at(-1).parts.every((p) => p.functionResponse));
-  assert.match(calls[0].systemInstruction.parts[0].text, /Lucas/);
+  assert.match(calls[0].systemInstruction.parts[0].text, /Maria/);
   ok('agente: texto + reação + memória + lembrete + PDF');
 }
 

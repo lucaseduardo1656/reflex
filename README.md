@@ -5,7 +5,7 @@ Um agente de IA que conversa pelo WhatsApp de um jeito parecido com uma pessoa:
 - **Junta mensagens seguidas (debounce):** espera alguns segundos depois da última mensagem e responde tudo de uma vez. Um lock por conversa impede duas respostas ao mesmo tempo.
 - **Responde em vários balões**, com "digitando..." proporcional ao tamanho de cada um.
 - **Reage com emoji** às mensagens (ferramenta `react_to_message`).
-- **Memória por usuário** (fatos duradouros) e **histórico com resumo automático** quando a conversa fica longa.
+- **Memória por usuário** (fatos duradouros) com **busca por relevância**: quando há muitas memórias, só as relacionadas ao assunto entram no prompt (embeddings do Gemini). Mais **histórico com resumo automático** quando a conversa fica longa.
 - **Áudio** é transcrito pelo próprio Gemini. **Imagens, figurinhas e PDFs** vão direto para o modelo, que enxerga o conteúdo.
 - **Lembretes** agendados, que são enviados na hora marcada.
 - **Checklist em PDF**, gerado e enviado como documento.

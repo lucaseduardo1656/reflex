@@ -19,6 +19,24 @@ const fake = http.createServer((req, res) => {
   req.on('data', (c) => (raw += c));
   req.on('end', () => {
     const body = JSON.parse(raw);
+    res.setHeader('content-type', 'application/json');
+    // Embeddings falsos: saco de palavras com hash, então textos com palavras em comum ficam parecidos.
+    if (/embedContent/i.test(req.url)) {
+      const reqs = body.requests ?? [body];
+      const vec = (text) => {
+        const v = new Array(64).fill(0);
+        for (const w of String(text).toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter((x) => x.length > 2)) {
+          let h = 0;
+          for (const c of w) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+          v[h % 64] += 1;
+        }
+        v[63] += 0.01; // evita vetor zero
+        return v;
+      };
+      const embeddings = reqs.map((r) => ({ values: vec(r.content.parts.map((p) => p.text).join(' ')) }));
+      res.end(JSON.stringify(body.requests ? { embeddings } : { embedding: embeddings[0] }));
+      return;
+    }
     calls.push(body);
     const last = body.contents.at(-1);
     const hasToolResult = last.parts.some((p) => p.functionResponse);
@@ -31,7 +49,6 @@ const fake = http.createServer((req, res) => {
           { functionCall: { name: 'create_reminder', args: { text: 'Ligar pro dentista', when_iso: new Date(Date.now() + 864e5).toISOString() } } },
           { functionCall: { name: 'send_checklist_pdf', args: { title: 'Mudança', items: ['Caixas', 'Fita', 'Marcador ✨'] } } },
         ];
-    res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP' }] }));
   });
 });
@@ -114,6 +131,39 @@ ok('nowInfo');
   assert.ok(calls[1].contents.at(-1).parts.every((p) => p.functionResponse));
   assert.match(calls[0].systemInstruction.parts[0].text, /Lucas/);
   ok('agente: texto + reação + memória + lembrete + PDF');
+}
+
+// --- memória por relevância -----------------------------------------------
+{
+  const { memoriesForPrompt, searchMemories } = await import('../src/memory.js');
+  const { config } = await import('../src/config.js');
+  const chatId = 'mem@test';
+  const facts = [
+    'Mora em Goiânia', 'Torce para o Flamengo', 'Tem um cachorro chamado Thor', 'É alérgico a camarão',
+    'Trabalha como desenvolvedor backend', 'Treina na academia às 6h', 'A mãe se chama Ana',
+    'Gosta de café sem açúcar', 'Estuda inglês à noite', 'Tem uma moto vermelha',
+  ];
+  facts.forEach((f) => store.addMemory(chatId, f)); // sem embedding: serão indexadas na primeira busca
+
+  // Poucas memórias: todas vão, sem chamar a API.
+  config.memoryAllMax = 50;
+  let r = await memoriesForPrompt(chatId, 'qualquer coisa');
+  assert.equal(r.mode, 'all');
+  assert.equal(r.memories.length, facts.length);
+
+  // Muitas memórias: só as relevantes + as mais recentes.
+  config.memoryAllMax = 5; config.memoryTopK = 2; config.memoryRecent = 1;
+  r = await memoriesForPrompt(chatId, 'o cachorro Thor está doente, onde compro ração?');
+  assert.equal(r.mode, 'relevant');
+  assert.equal(r.total, facts.length);
+  assert.ok(r.memories.some((m) => m.fact.includes('cachorro')), 'deveria trazer a memória do cachorro');
+  assert.ok(r.memories.some((m) => m.fact === 'Tem uma moto vermelha'), 'deveria trazer a mais recente');
+  assert.ok(r.memories.length <= 3);
+  assert.equal(store.memoriesFull(chatId).filter((m) => !m.embedding).length, 0, 'todas indexadas');
+
+  const top = await searchMemories(chatId, 'alergia a camarão', 1);
+  assert.equal(top[0].fact, 'É alérgico a camarão');
+  ok('memória: todas quando poucas, relevantes quando muitas, busca por assunto');
 }
 
 fake.close();

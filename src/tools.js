@@ -4,6 +4,7 @@ import { checklistPdf, slugify } from './pdf.js';
 import { formatLocal } from './util.js';
 import { log } from './logger.js';
 import { searchWeb } from './web.js';
+import { indexMemory, searchMemories, similarMemories } from './memory.js';
 import { textToVoice } from './voice.js';
 
 const webTools = [
@@ -58,6 +59,16 @@ export const toolDeclarations = [
       type: 'OBJECT',
       properties: { fact: { type: 'STRING', description: 'Ex.: "Prefere ser chamado de Lu", "Treina às 6h".' } },
       required: ['fact'],
+    },
+  },
+  {
+    name: 'search_memory',
+    description:
+      'Procura nas memórias salvas sobre o usuário as mais relacionadas a um assunto (busca por significado, não por palavra exata). Use quando precisar lembrar de algo que não aparece na lista de memórias do contexto.',
+    parameters: {
+      type: 'OBJECT',
+      properties: { query: { type: 'STRING', description: 'O assunto, ex.: "família", "alergias", "trabalho".' } },
+      required: ['query'],
     },
   },
   {
@@ -135,7 +146,27 @@ export async function runTool(name, args = {}, ctx) {
         const fact = String(args.fact || '').trim().slice(0, 300);
         if (!fact) return { ok: false, error: 'Fato vazio.' };
         const id = store.addMemory(ctx.chatId, fact);
+        try {
+          const vec = await indexMemory(id, fact);
+          const similar = await similarMemories(ctx.chatId, id, vec);
+          if (similar.length) {
+            return {
+              ok: true, memory_id: id, similar_existing: similar,
+              note: 'Há memórias parecidas. Se alguma for a mesma informação (repetida ou desatualizada), apague-a com forget_memory. Se for algo diferente, ignore.',
+            };
+          }
+        } catch (err) {
+          // Sem embedding agora: a memória fica salva e é indexada depois, na próxima busca.
+          log.warn({ err: err?.message }, 'não indexei a memória agora');
+        }
         return { ok: true, memory_id: id };
+      }
+
+      case 'search_memory': {
+        const query = String(args.query || '').trim();
+        if (!query) return { ok: false, error: 'Busca vazia.' };
+        const found = await searchMemories(ctx.chatId, query, 8);
+        return { ok: true, memories: found.map((m) => ({ id: m.id, fact: m.fact, relevance: Number(m.score.toFixed(2)) })) };
       }
 
       case 'forget_memory': {

@@ -5,6 +5,7 @@ import { buildSystemPrompt } from './prompt.js';
 import { runTool, toolDeclarations } from './tools.js';
 import { splitBubbles } from './util.js';
 import { log } from './logger.js';
+import { memoriesForPrompt } from './memory.js';
 
 const MAX_STEPS = 6;
 const BUBBLE_SEP = '\n---\n';
@@ -22,16 +23,26 @@ export async function runAgent({ chatId, items, provider, say }) {
   const refs = new Map(items.map((i) => [i.ref, i.id]));
   const ctx = { chatId, provider, refs, actions: [] };
 
+  // Memórias relevantes para o assunto atual: o que chegou agora + o fim da conversa (dá contexto a "e ela?").
+  const history = store.history(chatId);
+  const conversationText = [
+    ...history.slice(-4).map((m) => m.content),
+    ...items.map((i) => i.text),
+  ].join('\n');
+  const mem = await memoriesForPrompt(chatId, conversationText);
+  if (mem.mode !== 'all') log.debug({ chatId, mode: mem.mode, shown: mem.memories.length, total: mem.total }, 'memórias selecionadas');
+
   const systemInstruction = buildSystemPrompt({
     user,
-    memories: store.memories(chatId),
+    memories: mem.memories,
+    memoryTotal: mem.total,
     reminders: store.pendingReminders(chatId),
     refs,
   });
 
   // Histórico persistido → formato do Gemini (mesclando papéis repetidos).
   const contents = [];
-  for (const m of store.history(chatId)) {
+  for (const m of history) {
     const last = contents.at(-1);
     if (last?.role === m.role) last.parts.push({ text: m.content });
     else contents.push({ role: m.role, parts: [{ text: m.content }] });

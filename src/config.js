@@ -66,6 +66,17 @@ export const config = {
   historyLimit: int('HISTORY_LIMIT', 40),
   historyKeep: int('HISTORY_KEEP', 16),
 
+  // Memória de longo prazo com busca por relevância (embeddings do Gemini).
+  // Até MEMORY_ALL_MAX memórias, todas vão no prompt (sem custo extra). Acima disso, vão as
+  // MEMORY_TOP_K mais parecidas com a conversa + as MEMORY_RECENT mais recentes.
+  embeddingModel: env('EMBEDDING_MODEL', 'gemini-embedding-001'),
+  embeddingDim: int('EMBEDDING_DIM', 768),
+  memoryAllMax: int('MEMORY_ALL_MAX', 20),
+  memoryTopK: int('MEMORY_TOP_K', 8),
+  memoryRecent: int('MEMORY_RECENT', 3),
+  // Similaridade a partir da qual uma memória nova é considerada repetida de outra.
+  memoryDupScore: Number(env('MEMORY_DUP_SCORE', '0.85')),
+
   dataDir: path.resolve(process.cwd(), 'data'),
   maxMediaBytes: Number(env('MAX_MEDIA_MB', '15')) * 1024 * 1024, // mídia maior que isso não é baixada
 };

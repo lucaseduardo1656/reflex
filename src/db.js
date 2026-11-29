@@ -39,6 +39,13 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(status, due_at);
 `);
 
+// Migração: colunas de embedding nas memórias (bancos criados antes da busca por relevância).
+{
+  const cols = db.prepare('PRAGMA table_info(memories)').all().map((c) => c.name);
+  if (!cols.includes('embedding')) db.exec('ALTER TABLE memories ADD COLUMN embedding BLOB');
+  if (!cols.includes('emb_model')) db.exec('ALTER TABLE memories ADD COLUMN emb_model TEXT');
+}
+
 const q = {
   upsertUser: db.prepare(`
     INSERT INTO users (chat_id, name, created_at, last_seen) VALUES (?, ?, ?, ?)
@@ -54,6 +61,9 @@ const q = {
 
   addMemory: db.prepare('INSERT INTO memories (chat_id, fact, ts) VALUES (?, ?, ?)'),
   memories: db.prepare('SELECT id, fact FROM memories WHERE chat_id = ? ORDER BY id ASC'),
+  memoriesFull: db.prepare('SELECT id, fact, ts, embedding, emb_model FROM memories WHERE chat_id = ? ORDER BY id ASC'),
+  countMemories: db.prepare('SELECT COUNT(*) AS n FROM memories WHERE chat_id = ?'),
+  setEmbedding: db.prepare('UPDATE memories SET embedding = ?, emb_model = ? WHERE id = ?'),
   deleteMemory: db.prepare('DELETE FROM memories WHERE chat_id = ? AND id = ?'),
   clearMemories: db.prepare('DELETE FROM memories WHERE chat_id = ?'),
 
@@ -80,6 +90,9 @@ export const store = {
 
   addMemory: (chatId, fact) => Number(q.addMemory.run(chatId, fact, Date.now()).lastInsertRowid),
   memories: (chatId) => q.memories.all(chatId),
+  memoriesFull: (chatId) => q.memoriesFull.all(chatId),
+  countMemories: (chatId) => q.countMemories.get(chatId).n,
+  setMemoryEmbedding: (id, embedding, model) => q.setEmbedding.run(embedding, model, id),
   deleteMemory: (chatId, id) => q.deleteMemory.run(chatId, id).changes > 0,
 
   addReminder: (chatId, text, dueAt) => Number(q.addReminder.run(chatId, text, dueAt, Date.now()).lastInsertRowid),

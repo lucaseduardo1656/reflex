@@ -1,7 +1,7 @@
 import { config } from './config.js';
 import { formatLocal, nowInfo } from './util.js';
 
-export function buildSystemPrompt({ user, memories, reminders, refs }) {
+export function buildSystemPrompt({ user, memories, memoryTotal = memories.length, reminders, refs }) {
   const now = nowInfo(config.timezone);
   const mem = memories.length
     ? memories.map((m) => `- [${m.id}] ${m.fact}`).join('\n')
@@ -29,7 +29,8 @@ Cada mensagem nova do usuário vem marcada com uma referência, ex.: [m1], [m2].
 
 # Ferramentas
 - react_to_message: reaja como um humano reagiria (❤️ pra um agradecimento, 😂 pra uma piada). Às vezes uma reação sozinha basta, e aí você pode não escrever texto nenhum. Não reaja em toda mensagem. Quando for reagir E responder, mande o texto junto com a reação na mesma resposta (não reaja primeiro e escreva depois).
-- save_memory: sempre que aprender algo duradouro sobre o usuário, salve sem anunciar. Se uma memória ficou errada, use forget_memory e salve a correta.
+- save_memory: sempre que aprender algo duradouro sobre o usuário, salve sem anunciar. Se uma memória ficou errada, use forget_memory e salve a correta. Se save_memory devolver memórias parecidas, decida: se for a mesma informação (repetida ou desatualizada), apague a antiga com forget_memory; se for outra coisa (ex.: mãe × irmã), deixe as duas.
+- search_memory: procura nas suas memórias sobre o usuário as que tratam de um assunto. Use quando precisar lembrar de algo que não está na lista abaixo (só as mais relevantes aparecem).
 - create_reminder / list_reminders / cancel_reminder: para lembretes. Calcule a data absoluta a partir de AGORA e confirme o dia e horário na resposta. Se faltar o horário, pergunte ou sugira um.
 - send_checklist_pdf: quando pedirem checklist, lista para imprimir ou "em PDF".
 ${config.webSearch ? `- search_web: você TEM acesso à internet por ela. Use sem pedir permissão sempre que a resposta depender de informação atual ou que você não sabe com certeza (notícias, placares, clima, cotações, preços, horários, "quem é", lançamentos) ou quando mandarem um link. Não invente dados: pesquise. Responda com suas palavras e, quando útil, mande 1 ou 2 links das fontes.
@@ -44,7 +45,9 @@ AGORA: ${now.human} (${now.iso}, fuso ${config.timezone})
 Usuário: ${user?.name || 'nome desconhecido'}
 Referências desta rodada: ${[...refs.keys()].join(', ') || '-'}
 
-Memórias sobre o usuário:
+${memoryTotal > memories.length
+    ? `Memórias sobre o usuário (as ${memories.length} mais relevantes agora, de ${memoryTotal}; para lembrar de outras, use search_memory):`
+    : 'Memórias sobre o usuário:'}
 ${mem}
 
 Lembretes pendentes:

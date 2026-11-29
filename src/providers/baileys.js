@@ -55,6 +55,9 @@ export function createBaileysProvider() {
       auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, waLogger) },
       logger: waLogger,
       agent,
+      // Atrás de proxy, os hosts media-*.cdn.whatsapp.net mudam e costumam estar bloqueados;
+      // mmg.whatsapp.net é fixo, então tentamos ele primeiro no upload.
+      ...(proxyUrl ? { customUploadHosts: [{ hostname: 'mmg.whatsapp.net' }] } : {}),
       browser: Browsers.macOS('Chrome'),
       markOnlineOnConnect: false,
       syncFullHistory: false,
@@ -87,6 +90,10 @@ export function createBaileysProvider() {
       if (connection === 'open') {
         ready = true;
         log.info({ me: sock.user?.id }, '✅ WhatsApp conectado');
+        // Mostra os servidores de upload de mídia (útil para liberar no firewall/proxy).
+        sock.refreshMediaConn?.(true)
+          .then((mc) => log.info({ uploadHosts: mc.hosts.map((h) => h.hostname), downloadHost: 'mmg.whatsapp.net' }, 'servidores de mídia'))
+          .catch(() => {});
       }
 
       if (connection === 'close') {

@@ -1,8 +1,12 @@
+import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { config } from './config.js';
 
-const db = new DatabaseSync(path.join(config.dataDir, 'assist.db'));
+// Instalações antigas (quando o projeto se chamava Assist) continuam usando o banco que já têm.
+const legacyDb = path.join(config.dataDir, 'assist.db');
+const dbFile = fs.existsSync(legacyDb) ? legacyDb : path.join(config.dataDir, 'reflex.db');
+const db = new DatabaseSync(dbFile);
 
 db.exec(`
   PRAGMA journal_mode = WAL;

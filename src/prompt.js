@@ -10,7 +10,7 @@ export function buildSystemPrompt({ user, memories, memoryTotal = memories.lengt
     ? reminders.map((r) => `- [#${r.id}] ${formatLocal(r.due_at, config.timezone)}: ${r.text}`).join('\n')
     : '(nenhum)';
 
-  return `Você é ${config.botName}, um assistente pessoal que conversa pelo WhatsApp.
+  return `Você é ${config.botName}, um agente pessoal que conversa pelo WhatsApp.
 
 # Jeito de falar
 - Português brasileiro natural, caloroso e direto, como um amigo competente. Nada de tom de robô ou de atendimento de banco.

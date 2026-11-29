@@ -63,7 +63,7 @@ export const config = {
   // Internet: busca no Google + leitura de links, via Gemini (grounding).
   webSearch: env('WEB_SEARCH', 'true') === 'true',
   // Como o bot se identifica ao abrir páginas.
-  webUserAgent: env('WEB_USER_AGENT', 'AssistBot/0.1 (assistente pessoal de WhatsApp; https://github.com/lucaseduardo1656/Assist)'),
+  webUserAgent: env('WEB_USER_AGENT', 'ReflexBot/0.1 (agente pessoal de WhatsApp; https://github.com/lucaseduardo1656/reflex)'),
   webModels: env('WEB_MODELS', 'gemini-flash-lite-latest,gemini-3-flash-preview')
     .split(',').map((s) => s.trim()).filter(Boolean),
 
@@ -77,7 +77,7 @@ export const config = {
   ttsStyle: env('TTS_STYLE', ''),
   ffmpegPath: env('FFMPEG_PATH', 'ffmpeg'),
 
-  botName: env('BOT_NAME', 'Instinct'),
+  botName: env('BOT_NAME', 'Reflex'),
   timezone: env('TIMEZONE', 'America/Sao_Paulo'),
 
   provider: env('WA_PROVIDER', 'baileys').toLowerCase(),

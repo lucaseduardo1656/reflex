@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'assist-test-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'reflex-test-'));
 process.chdir(tmp);
 
 // --- Gemini falso ---------------------------------------------------------

@@ -1,8 +1,10 @@
 {
-  "name": "assist",
+  "name": "reflex",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "Assistente pessoal no WhatsApp com Gemini: debounce, várias mensagens, reações, memória, lembretes e PDFs.",
+  "repository": { "type": "git", "url": "git+https://github.com/lucaseduardo1656/reflex.git" },
+  "keywords": ["whatsapp", "bot", "agent", "ai", "gemini", "claude", "openai", "baileys", "termux"],
+  "description": "Reflex: agente pessoal de IA no WhatsApp, com Gemini, Claude ou GPT. Memória, lembretes, voz, internet e PDFs.",
   "type": "module",
   "main": "src/index.js",
   "engines": {
